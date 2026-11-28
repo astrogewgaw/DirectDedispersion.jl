@@ -26,6 +26,36 @@ Install it by typing and running:
 
 in the Julia REPL.
 
+## Usage
+
+```julia
+using DirectDedispersion
+
+# I: an nf × nt dynamic spectrum, with the highest frequency channel first.
+# fₕ: centre of the highest channel (MHz), Δf: total bandwidth (MHz),
+# δt: sampling time (s).
+
+ts = dd(I, fₕ, Δf, δt, dm)                 # dedispersed time series at one DM
+DMT = dd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)     # DM transform: one column per DM
+```
+
+Only **fully dedispersed** samples are returned: every frequency channel contributes to each one. So the output has `nt - maxdelay` samples, where `maxdelay` is the dispersion delay across the band at the highest DM, in samples. The DM transform is an `(nt - maxdelay) × ndms` matrix, so each DM's time series is a contiguous column. Data with fewer than `maxdelay + 1` samples throws an `ArgumentError`.
+
+Both functions run on one cache-tiled, SIMD-vectorised and multithreaded engine, modelled on the direct dedispersion (DDMT) CPU engine in [**`dmt`**][dmt]. Start Julia with `-t auto` to use every core. To dedisperse the same layout of data repeatedly, build the plan once and pass the data as `nt × nf`, which avoids a transpose:
+
+```julia
+plan = DDPlan(fₕ, Δf, nf, δt, dms)          # delay tables and DM tiling
+out = dedisperse(It, plan)                  # It: nt × nf; out: nsamples(plan, nt) × ndms(plan)
+dedisperse!(out, It, plan)                  # in place
+```
+
+8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
+
+## Examples
+
+> [!NOTE]
+> The plots below were made with v0.0.x, which also returned the partially dedispersed samples at the end of the data. Since v0.1.0 those samples are dropped.
+
 Here is an example of the same time series, obtained via `DirectDedispersion.jl` and [**`PRESTO`**][presto], respectively, from 30 seconds of simulated FRB data. The FRB has a DM of 1000 pc cm$^{-3}$, and an arrival time of 5 seconds:
 
 <br/>
@@ -34,7 +64,7 @@ Here is an example of the same time series, obtained via `DirectDedispersion.jl`
 | - | - |
 | ![Plot: Example dedispersed time series via DirectDedispersion.jl](./assets/example_dd.png) | ![Plot: Example dedispersed time series via PRESTO](./assets/example_presto.png) |
 
-The slight incline in both plots is due to the fact that the DM of the simulated FRB is quite high, and the length of the file is low. Thus, we run out of samples to add as we go to lower frequency channels. The simulation was carried out using the [**`simulateSearch`**](https://bitbucket.csiro.au/projects/PSRSOFT/repos/simulatesearch/browse) library, and is included in this package as a part of its testing suite [**here**](./test/data/frb.fil). The time series from [**`PRESTO`**][presto] was obtained by using the following command:
+The slight incline in both plots is due to the fact that the DM of the simulated FRB is quite high, and the length of the file is low. Thus, we run out of samples to add as we go to lower frequency channels. In fact, the dispersion delay across the band at this DM (about 29.4 s) is longer than the file, so v0.1.0 and later return no fully dedispersed samples for it. The simulation was carried out using the [**`simulateSearch`**](https://bitbucket.csiro.au/projects/PSRSOFT/repos/simulatesearch/browse) library, and is included in this package as a part of its testing suite [**here**](./test/data/frb.fil). The time series from [**`PRESTO`**][presto] was obtained by using the following command:
 
 ```bash
 prepdata -dm 1000.0 -nobary frb.fil -o frb.dedisp
@@ -50,6 +80,7 @@ Here is another example, this time using real data taken for **FRB180916**, from
 
 [gitmoji]: https://gitmoji.dev
 [presto]: https://github.com/scottransom/presto
+[dmt]: https://github.com/pravirkr/dmt
 [gitmoji_badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
 [stars]: https://img.shields.io/github/stars/astrogewgaw/DirectDedispersion.jl?style=for-the-badge
 [license]: https://img.shields.io/github/license/astrogewgaw/DirectDedispersion.jl?style=for-the-badge
