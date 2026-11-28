@@ -1,30 +1,103 @@
 using Test
+using Random
 using DirectDedispersion
 
+const fₕ = 498.4375
+const Δf = 200.0
+const δt = 1.31072e-3
+
+wide(x::Integer) = Int(x)
+wide(x::Real) = Float64(x)
+
+"""Reference: `out[t, d] = Σ_c It[t + delays[c, d], c]`, one sample at a time."""
+naive(It, p) = [
+    sum(wide(It[t+p.delays[c, d], c]) for c ∈ 1:p.nf)
+    for t ∈ 1:nsamples(p, size(It, 1)), d ∈ 1:ndms(p)
+]
+
 @testset "DirectDedispersion.jl" begin
-    open("./data/frb.fil") do s
-        seek(s, 360)
-        data = Array{UInt8}(read(s))
-        data = reshape(data, 128, :)
+    rng = Xoshiro(42)
 
-        Δf = 200.0
-        dm = 1000.0
-        f₀ = 498.4375
-        δt = 1.31072e-3
+    @testset "DDPlan" begin
+        dms = [30.0, 0.0, 12.5, 7.0]
+        p = DDPlan(fₕ, Δf, 64, δt, dms)
+        f = [fₕ - (c - 1) * Δf / 64 for c ∈ 1:64]
+        @test p.delays == [round(Int, DirectDedispersion.𝓓 * dm * (f[c]^-2 - fₕ^-2) / δt) for c ∈ 1:64, dm ∈ dms]
+        @test all(iszero, p.delays[1, :])
+        @test issorted(p.dms[p.order])
+        @test p.maxdelay == maximum(p.delays)
+        @test all(0 .≤ p.offs .≤ p.spread ≤ DirectDedispersion.TIME_TILE)
+        @test nsamples(p, 10_000) == 10_000 - p.maxdelay
+        @test ndms(p) == 4
 
-        ts = DirectDedispersion.dd(
-            data;
-            f₀=f₀,
-            Δf=Δf,
-            δt=δt,
-            dm=dm,
-        )
+        @test_throws ArgumentError DDPlan(fₕ, Δf, 64, δt, Float64[])
+        @test_throws ArgumentError DDPlan(fₕ, Δf, 64, δt, [-1.0])
+        @test_throws ArgumentError DDPlan(fₕ, Δf, 0, δt, [1.0])
+        @test_throws ArgumentError DDPlan(fₕ, Δf, 64, 0.0, [1.0])
+        @test_throws ArgumentError DDPlan(100.0, 200.0, 64, δt, [1.0])
+    end
 
-        nt = size(ts, 1)
-        t = range(0.0, nt * δt, nt)
+    @testset "matches reference: nf = $nf, ndm = $ndm" for nf ∈ (1, 5, 16, 37, 300), ndm ∈ (1, 7, 300)
+        It = rand(rng, UInt8, 4097, nf)
+        p = DDPlan(fₕ, Δf, nf, δt, 40 .* rand(rng, ndm))
+        out = dedisperse(It, p)
+        @test eltype(out) == Int32
+        @test out == naive(It, p)
+    end
 
-        @test argmax(ts) == 3898
-        @test maximum(ts) ≈ 27756.0
-        @test t[argmax(ts)] ≈ 5.0 atol = 0.125
+    @testset "eltype $T" for T ∈ (Bool, Int8, UInt16, Int16, Float32, Float64)
+        It = rand(rng, T, 3001, 48)
+        p = DDPlan(fₕ, Δf, 48, δt, collect(0.0:0.5:40.0))
+        out = dedisperse(It, p)
+        @test eltype(out) == last(DirectDedispersion.lanetypes(T))
+        @test out ≈ naive(It, p)
+    end
+
+    @testset "8-bit sums do not overflow" begin
+        It = fill(0xff, 1000, 600)
+        out = dedisperse(It, DDPlan(500.0, 10.0, 600, 1e-3, [1.0, 2.0]))
+        @test all(==(255 * 600), out)
+    end
+
+    @testset "in-place, and the dd wrappers" begin
+        I = rand(rng, UInt8, 64, 5000)
+        p = DDPlan(fₕ, Δf, 64, δt, range(0, 60, 31))
+        ref = dedisperse(permutedims(I), p)
+        @test dd(I, fₕ, Δf, δt, 0, 60, 31) == ref
+        # One DM has a smaller largest delay, so a longer output.
+        ts = dd(I, fₕ, Δf, δt, 30.0)
+        @test length(ts) == nsamples(DDPlan(fₕ, Δf, 64, δt, [30.0]), 5000)
+        @test ts[axes(ref, 1)] == ref[:, 16]
+
+        DMT = zeros(Int32, size(ref))
+        @test dd!(DMT, I, fₕ, Δf, δt, 0, 60) === DMT
+        @test DMT == ref
+        X = zeros(Float64, length(ts))
+        @test dd!(X, I, fₕ, Δf, δt, 30.0) === X
+        @test X == ts
+    end
+
+    @testset "errors" begin
+        p = DDPlan(fₕ, Δf, 64, δt, [100.0])
+        @test_throws ArgumentError dedisperse(zeros(UInt8, p.maxdelay, 64), p)
+        @test_throws DimensionMismatch dedisperse(zeros(UInt8, 10_000, 32), p)
+        @test_throws DimensionMismatch dedisperse!(zeros(Int32, 10, 1), zeros(UInt8, 10_000, 64), p)
+    end
+
+    @testset "recovers a simulated burst" begin
+        nf, nt, dm, t₀ = 128, 8192, 100.0, 3000
+        I = rand(rng, UInt8(0):UInt8(20), nf, nt)
+        p = DDPlan(fₕ, Δf, nf, δt, [dm])
+        for c ∈ 1:nf
+            I[c, t₀+p.delays[c, 1]] += 0x64
+        end
+
+        ts = dd(I, fₕ, Δf, δt, dm)
+        @test length(ts) == nt - p.maxdelay
+        @test argmax(ts) == t₀
+
+        DMT = dd(I, fₕ, Δf, δt, 0.0, 200.0, 201)
+        @test size(DMT) == (nt - DDPlan(fₕ, Δf, nf, δt, [200.0]).maxdelay, 201)
+        @test Tuple(argmax(DMT)) == (t₀, 101)
     end
 end
