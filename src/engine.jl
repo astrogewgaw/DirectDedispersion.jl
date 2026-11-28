@@ -16,18 +16,52 @@ function Scratch{W,A}(plan::DDPlan, G::Int) where {W,A}
 end
 
 """
-    dedisperse!(out, It, plan::DDPlan)
+    dedisp!(out, I, plan::DDPlan)
 
-Dedisperses `It`, an `nt × nf` dynamic spectrum (time along the first,
-contiguous dimension), at every DM in `plan`, into `out`, of size
-`nsamples(plan, nt) × ndms(plan)`:
+Dedisperses the `nf × nt` dynamic spectrum `I` at every DM in `plan` into
+`out`, of size `nsamples(plan, nt) × ndms(plan)`:
 
-    out[t, d] = Σ_c It[t + plan.delays[c, d], c]
+    out[t, d] = Σ_c I[c, t + plan.delays[c, d]]
 
 Only fully dedispersed samples are produced: every channel contributes to each.
 Runs on `Threads.nthreads()` tasks.
+
+The engine reads each channel's samples contiguously, so `I` is transposed
+first, unless it is a lazy transpose (`transpose(It)`, `It'` or
+`PermutedDimsArray(It, (2, 1))`) of time-first `nt × nf` data, which is used as
+is, without a copy.
 """
-function dedisperse!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
+dedisp!(out::AbstractMatrix, I::AbstractMatrix{<:Real}, plan::DDPlan) = _dedisp!(out, timefirst(I), plan)
+
+"""
+    dedisp(I, plan::DDPlan)
+
+Allocating version of [`dedisp!`](@ref). Returns an
+`nsamples(plan, nt) × ndms(plan)` matrix; its eltype is `Int32` for 8-bit
+input, `Int64` for other integers and the input's own type for floats.
+"""
+function dedisp(I::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
+    _, A = lanetypes(T)
+    out = Matrix{A}(undef, max(0, nsamples(plan, size(I, 2))), ndms(plan))
+    dedisp!(out, I, plan)
+end
+
+"""
+    timefirst(I)
+
+The `nt × nf` (time-first) layout of the `nf × nt` dynamic spectrum `I`: the
+parent of a lazy transpose, or else a transposed copy.
+"""
+timefirst(I::AbstractMatrix) = permutedims(I)
+timefirst(I::Union{Transpose{<:Real},Adjoint{<:Real}}) = parent(I)
+timefirst(I::PermutedDimsArray{<:Real,2,(2, 1)}) = parent(I)
+
+"""
+    _dedisp!(out, It, plan)
+
+[`dedisp!`](@ref) on time-first `nt × nf` data `It`.
+"""
+function _dedisp!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
     nt, nf = size(It)
     nf == plan.nf || throw(DimensionMismatch("input has $nf channels, plan has $(plan.nf)"))
     nout = nsamples(plan, nt)
@@ -36,23 +70,10 @@ function dedisperse!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::DDPlan) w
     size(out) == (nout, ndms(plan)) ||
         throw(DimensionMismatch("output has size $(size(out)), expected $((nout, ndms(plan)))"))
     W, A = lanetypes(T)
-    _dedisperse!(out, It, plan, W, A, Val(min(changroup(W), nf)))
+    run!(out, It, plan, W, A, Val(min(changroup(W), nf)))
 end
 
-"""
-    dedisperse(It, plan::DDPlan)
-
-Allocating version of [`dedisperse!`](@ref). Returns an
-`nsamples(plan, nt) × ndms(plan)` matrix; its eltype is `Int32` for 8-bit
-input, `Int64` for other integers and the input's own type for floats.
-"""
-function dedisperse(It::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
-    _, A = lanetypes(T)
-    out = Matrix{A}(undef, max(0, nsamples(plan, size(It, 1))), ndms(plan))
-    dedisperse!(out, It, plan)
-end
-
-function _dedisperse!(out, It, plan, ::Type{W}, ::Type{A}, ::Val{G}) where {W,A,G}
+function run!(out, It, plan, ::Type{W}, ::Type{A}, ::Val{G}) where {W,A,G}
     nout = nsamples(plan, size(It, 1))
     ntiles = cld(ndms(plan), plan.tdm)
     # The DM tile varies fastest, so units running at the same time read

@@ -35,18 +35,24 @@ using DirectDedispersion
 # fₕ: centre of the highest channel (MHz), Δf: total bandwidth (MHz),
 # δt: sampling time (s).
 
-ts = dd(I, fₕ, Δf, δt, dm)                 # dedispersed time series at one DM
-DMT = dd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)     # DM transform: one column per DM
+ts = dedisp(I, fₕ, Δf, δt, dm)                 # dedispersed time series at one DM
+DMT = dedisp(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)     # DM transform: one column per DM
 ```
 
 Only **fully dedispersed** samples are returned: every frequency channel contributes to each one. So the output has `nt - maxdelay` samples, where `maxdelay` is the dispersion delay across the band at the highest DM, in samples. The DM transform is an `(nt - maxdelay) × ndms` matrix, so each DM's time series is a contiguous column. Data with fewer than `maxdelay + 1` samples throws an `ArgumentError`.
 
-Both functions run on one cache-tiled, SIMD-vectorised and multithreaded engine, modelled on the direct dedispersion (DDMT) CPU engine in [**`dmt`**][dmt]. Start Julia with `-t auto` to use every core. To dedisperse the same layout of data repeatedly, build the plan once and pass the data as `nt × nf`, which avoids a transpose:
+Both run on one cache-tiled, SIMD-vectorised and multithreaded engine, modelled on the direct dedispersion (DDMT) CPU engine in [**`dmt`**][dmt]. Start Julia with `-t auto` to use every core. To dedisperse data repeatedly with the same parameters, build the plan once:
 
 ```julia
 plan = DDPlan(fₕ, Δf, nf, δt, dms)          # delay tables and DM tiling
-out = dedisperse(It, plan)                  # It: nt × nf; out: nsamples(plan, nt) × ndms(plan)
-dedisperse!(out, It, plan)                  # in place
+out = dedisp(I, plan)                       # nsamples(plan, nt) × ndms(plan)
+dedisp!(out, I, plan)                       # in place
+```
+
+The engine reads each channel's samples contiguously, so an `nf × nt` matrix is transposed once before dedispersion. If your data is already stored time-first (`nt × nf`, as `It`), pass it as a lazy transpose, `transpose(It)` or `It'`, and no copy is made:
+
+```julia
+out = dedisp(transpose(It), plan)
 ```
 
 8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
