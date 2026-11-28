@@ -59,6 +59,12 @@ naive(It, p) = [
         @test all(==(255 * 600), out)
     end
 
+    @testset "blocked transpose: $T, $(m) × $(n)" for T ∈ (UInt8, Float64), (m, n) ∈ ((1, 1), (3, 1000), (65, 257), (130, 300), (64, 4096))
+        A = rand(rng, T, m, n)
+        @test DirectDedispersion.transpose_blocked(A) == permutedims(A)
+        @test DirectDedispersion.transpose_blocked(view(A, :, 1:n÷2+1)) == permutedims(A[:, 1:n÷2+1])
+    end
+
     @testset "layouts" begin
         I = rand(rng, UInt8, 64, 5000)
         It = permutedims(I)

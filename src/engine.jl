@@ -47,16 +47,6 @@ function dedisp(I::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
 end
 
 """
-    timefirst(I)
-
-The `nt × nf` (time-first) layout of the `nf × nt` dynamic spectrum `I`: the
-parent of a lazy transpose, or else a transposed copy.
-"""
-timefirst(I::AbstractMatrix) = permutedims(I)
-timefirst(I::Union{Transpose{<:Real},Adjoint{<:Real}}) = parent(I)
-timefirst(I::PermutedDimsArray{<:Real,2,(2, 1)}) = parent(I)
-
-"""
     _dedisp!(out, It, plan)
 
 [`dedisp!`](@ref) on time-first `nt × nf` data `It`.

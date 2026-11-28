@@ -12,6 +12,7 @@ export DDPlan, dedisp, dedisp!, ndms, nsamples
 include("plan.jl")
 include("kernels.jl")
 include("engine.jl")
+include("transpose.jl")
 
 """
     dedisp(I, fₕ, Δf, δt, dm)
