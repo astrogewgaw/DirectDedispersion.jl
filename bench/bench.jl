@@ -4,6 +4,12 @@
 #
 #     julia --project=bench -t auto bench/bench.jl
 
+using Pkg
+# `[sources]` in bench/Project.toml needs Julia 1.11; before that, it is
+# ignored and the registered release would be benchmarked instead.
+VERSION < v"1.11" && Pkg.develop(path = dirname(@__DIR__))
+Pkg.instantiate()
+
 using BenchmarkTools
 using DirectDedispersion
 
