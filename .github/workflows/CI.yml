@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+    branches:
+      - main
+    tags: ["*"]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  # Cancel superseded runs on pull requests, but never on main or tags.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+jobs:
+  test:
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} thread(s)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      actions: write # julia-actions/cache deletes stale caches
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - "lts" # oldest supported: the `julia` compat bound in Project.toml
+          - "1"
+        os:
+          - ubuntu-latest
+        # The engine is multithreaded: test serial and parallel scheduling.
+        threads:
+          - "1"
+          - "4"
+        include:
+          # Arm64, where SIMD codegen differs from x86.
+          - version: "1"
+            os: macos-latest
+            threads: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v2
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          JULIA_NUM_THREADS: ${{ matrix.threads }}
