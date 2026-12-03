@@ -57,30 +57,24 @@ out = dedisp(transpose(It), plan)
 
 8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
 
-## Examples
+## Example
 
-> [!NOTE]
-> The plots below were made with v0.0.x, which also returned the partially dedispersed samples at the end of the data. Since v0.1.0 those samples are dropped.
-
-Here is an example of the same time series, obtained via `DirectDedispersion.jl` and [**`PRESTO`**][presto], respectively, from 30 seconds of simulated FRB data. The FRB has a DM of 1000 pc cm$^{-3}$, and an arrival time of 5 seconds:
+Here is the time series of **FRB 010724**, the [**Lorimer burst**](https://doi.org/10.1126/science.1147532), dedispersed by `DirectDedispersion.jl` at its DM of 375 pc cm$^{-3}$:
 
 <br/>
 
-|   |   |
-| - | - |
-| ![Plot: Example dedispersed time series via DirectDedispersion.jl](./assets/example_dd.png) | ![Plot: Example dedispersed time series via PRESTO](./assets/example_presto.png) |
+![Plot: Dedispersed time series of FRB 010724 via DirectDedispersion.jl](./assets/frb010724_dd.png)
 
-The slight incline in both plots is due to the fact that the DM of the simulated FRB is quite high, and the length of the file is low. Thus, we run out of samples to add as we go to lower frequency channels. In fact, the dispersion delay across the band at this DM (about 29.4 s) is longer than the file, so v0.1.0 and later return no fully dedispersed samples for it. The simulation was carried out using the [**`simulateSearch`**](https://bitbucket.csiro.au/projects/PSRSOFT/repos/simulatesearch/browse) library, and is included in this package as a part of its testing suite [**here**](./test/data/frb.fil). The time series from [**`PRESTO`**][presto] was obtained by using the following command:
+The data are 2 seconds around the burst from beam 7 of the Parkes multibeam receiver, which recorded 96 channels of 3 MHz, from 1230 to 1518 MHz, with 1-bit samples every millisecond. The burst saturated the digitisers in beam 6, the brightest, so beam 7 is used instead. The dispersion delay across the band (about 0.35 s) leaves 1651 fully dedispersed samples, and the burst peaks 0.689 s in. The data come from the [**Parkes archival FRB data**](https://dmc.datacentral.org.au/dataset/parkes-frbs-archival-data) released by Evan Keane, and are included in this package as a SIGPROC filterbank file [**here**](./test/data/frb010724.fil):
 
-```bash
-prepdata -dm 1000.0 -nobary frb.fil -o frb.dedisp
+```julia
+using DirectDedispersion
+
+# Skip the SIGPROC header: the data are 2000 samples of 96 8-bit channels.
+data = read("test/data/frb010724.fil")
+I = reshape(data[end-96*2000+1:end], 96, :)
+ts = dedisp(I, 1516.5, 288.0, 1e-3, 375.0)
 ```
-
-Here is another example, this time using real data taken for **FRB180916**, from the **Giant Metrewave Radio Telescope (GMRT)**:
-
-|   |   |
-| - | - |
-| ![Plot: Example dedispersed time series for FRB180916 via DirectDedispersion.jl](./assets/frb180916_dd.png) | ![Plot: Example dedispersed time series for FRB180916 via PRESTO](./assets/frb180916_presto.png) |
 
 </div>
 
