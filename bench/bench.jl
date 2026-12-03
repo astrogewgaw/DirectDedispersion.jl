@@ -26,7 +26,7 @@ for (; nf, nt, dms) ∈ CASES
     It = rand(UInt8, nt, nf)
     plan = DDPlan(fₕ, Δf, nf, δt, dms)
     out = Matrix{Int32}(undef, nsamples(plan, nt), ndms(plan))
-    t = @belapsed dedisp!($out, $(transpose(It)), $plan)
+    t = @belapsed dd!($out, $(transpose(It)), $plan)
     rate = nf * nsamples(plan, nt) * ndms(plan) / t
     println(plan, ", nt = ", nt, ": ", round(1e3t; sigdigits = 3), " ms (",
         round(rate / 1e9; sigdigits = 3), " G channel-samples/s)")

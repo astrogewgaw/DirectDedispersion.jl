@@ -16,7 +16,7 @@ function Scratch{W,A}(plan::DDPlan, G::Int) where {W,A}
 end
 
 """
-    dedisp!(out, I, plan::DDPlan)
+    dd!(out, I, plan::DDPlan)
 
 Dedisperses the `nf × nt` dynamic spectrum `I` at every DM in `plan` into
 `out`, of size `nsamples(plan, nt) × ndms(plan)`:
@@ -31,25 +31,25 @@ first, unless it is a lazy transpose (`transpose(It)`, `It'` or
 `PermutedDimsArray(It, (2, 1))`) of time-first `nt × nf` data, which is used as
 is, without a copy.
 """
-dedisp!(out::AbstractMatrix, I::AbstractMatrix{<:Real}, plan::DDPlan) = _dedisp!(out, timefirst(I), plan)
+dd!(out::AbstractMatrix, I::AbstractMatrix{<:Real}, plan::DDPlan) = _dedisp!(out, timefirst(I), plan)
 
 """
-    dedisp(I, plan::DDPlan)
+    dd(I, plan::DDPlan)
 
-Allocating version of [`dedisp!`](@ref). Returns an
+Allocating version of [`dd!`](@ref). Returns an
 `nsamples(plan, nt) × ndms(plan)` matrix; its eltype is `Int32` for 8-bit
 input, `Int64` for other integers and the input's own type for floats.
 """
-function dedisp(I::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
+function dd(I::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
     _, A = lanetypes(T)
     out = Matrix{A}(undef, max(0, nsamples(plan, size(I, 2))), ndms(plan))
-    dedisp!(out, I, plan)
+    dd!(out, I, plan)
 end
 
 """
     _dedisp!(out, It, plan)
 
-[`dedisp!`](@ref) on time-first `nt × nf` data `It`.
+[`dd!`](@ref) on time-first `nt × nf` data `It`.
 """
 function _dedisp!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
     nt, nf = size(It)

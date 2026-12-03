@@ -40,7 +40,7 @@ naive(It, p) = [
     @testset "matches reference: nf = $nf, ndm = $ndm" for nf ∈ (1, 5, 16, 37, 300), ndm ∈ (1, 7, 300)
         It = rand(rng, UInt8, 4097, nf)
         p = DDPlan(fₕ, Δf, nf, δt, 40 .* rand(rng, ndm))
-        out = dedisp(transpose(It), p)
+        out = dd(transpose(It), p)
         @test eltype(out) == Int32
         @test out == naive(It, p)
     end
@@ -48,14 +48,14 @@ naive(It, p) = [
     @testset "eltype $T" for T ∈ (Bool, Int8, UInt16, Int16, Float32, Float64)
         It = rand(rng, T, 3001, 48)
         p = DDPlan(fₕ, Δf, 48, δt, collect(0.0:0.5:40.0))
-        out = dedisp(transpose(It), p)
+        out = dd(transpose(It), p)
         @test eltype(out) == last(DirectDedispersion.lanetypes(T))
         @test out ≈ naive(It, p)
     end
 
     @testset "8-bit sums do not overflow" begin
         It = fill(0xff, 1000, 600)
-        out = dedisp(transpose(It), DDPlan(500.0, 10.0, 600, 1e-3, [1.0, 2.0]))
+        out = dd(transpose(It), DDPlan(500.0, 10.0, 600, 1e-3, [1.0, 2.0]))
         @test all(==(255 * 600), out)
     end
 
@@ -70,11 +70,11 @@ naive(It, p) = [
         It = permutedims(I)
         p = DDPlan(fₕ, Δf, 64, δt, range(0, 60, 31))
         ref = naive(It, p)
-        @test dedisp(I, p) == ref
-        @test dedisp(view(I, :, :), p) == ref
-        @test dedisp(transpose(It), p) == ref
-        @test dedisp(It', p) == ref
-        @test dedisp(PermutedDimsArray(It, (2, 1)), p) == ref
+        @test dd(I, p) == ref
+        @test dd(view(I, :, :), p) == ref
+        @test dd(transpose(It), p) == ref
+        @test dd(It', p) == ref
+        @test dd(PermutedDimsArray(It, (2, 1)), p) == ref
         @test DirectDedispersion.timefirst(transpose(It)) === It
         @test DirectDedispersion.timefirst(PermutedDimsArray(It, (2, 1))) === It
     end
@@ -82,26 +82,26 @@ naive(It, p) = [
     @testset "in-place, and the plan-free methods" begin
         I = rand(rng, UInt8, 64, 5000)
         p = DDPlan(fₕ, Δf, 64, δt, range(0, 60, 31))
-        ref = dedisp(I, p)
-        @test dedisp(I, fₕ, Δf, δt, 0, 60, 31) == ref
+        ref = dd(I, p)
+        @test dd(I, fₕ, Δf, δt, 0, 60, 31) == ref
         # One DM has a smaller largest delay, so a longer output.
-        ts = dedisp(I, fₕ, Δf, δt, 30.0)
+        ts = dd(I, fₕ, Δf, δt, 30.0)
         @test length(ts) == nsamples(DDPlan(fₕ, Δf, 64, δt, [30.0]), 5000)
         @test ts[axes(ref, 1)] == ref[:, 16]
 
         DMT = zeros(Int32, size(ref))
-        @test dedisp!(DMT, I, fₕ, Δf, δt, 0, 60) === DMT
+        @test dd!(DMT, I, fₕ, Δf, δt, 0, 60) === DMT
         @test DMT == ref
         X = zeros(Float64, length(ts))
-        @test dedisp!(X, I, fₕ, Δf, δt, 30.0) === X
+        @test dd!(X, I, fₕ, Δf, δt, 30.0) === X
         @test X == ts
     end
 
     @testset "errors" begin
         p = DDPlan(fₕ, Δf, 64, δt, [100.0])
-        @test_throws ArgumentError dedisp(zeros(UInt8, 64, p.maxdelay), p)
-        @test_throws DimensionMismatch dedisp(zeros(UInt8, 32, 10_000), p)
-        @test_throws DimensionMismatch dedisp!(zeros(Int32, 10, 1), zeros(UInt8, 64, 10_000), p)
+        @test_throws ArgumentError dd(zeros(UInt8, 64, p.maxdelay), p)
+        @test_throws DimensionMismatch dd(zeros(UInt8, 32, 10_000), p)
+        @test_throws DimensionMismatch dd!(zeros(Int32, 10, 1), zeros(UInt8, 64, 10_000), p)
     end
 
     @testset "recovers a simulated burst" begin
@@ -112,11 +112,11 @@ naive(It, p) = [
             I[c, t₀+p.delays[c, 1]] += 0x64
         end
 
-        ts = dedisp(I, fₕ, Δf, δt, dm)
+        ts = dd(I, fₕ, Δf, δt, dm)
         @test length(ts) == nt - p.maxdelay
         @test argmax(ts) == t₀
 
-        DMT = dedisp(I, fₕ, Δf, δt, 0.0, 200.0, 201)
+        DMT = dd(I, fₕ, Δf, δt, 0.0, 200.0, 201)
         @test size(DMT) == (nt - DDPlan(fₕ, Δf, nf, δt, [200.0]).maxdelay, 201)
         @test Tuple(argmax(DMT)) == (t₀, 101)
     end

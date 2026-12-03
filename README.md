@@ -35,8 +35,8 @@ using DirectDedispersion
 # fₕ: centre of the highest channel (MHz), Δf: total bandwidth (MHz),
 # δt: sampling time (s).
 
-ts = dedisp(I, fₕ, Δf, δt, dm)                 # dedispersed time series at one DM
-DMT = dedisp(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)     # DM transform: one column per DM
+ts = dd(I, fₕ, Δf, δt, dm)                 # dedispersed time series at one DM
+DMT = dd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)     # DM transform: one column per DM
 ```
 
 Only **fully dedispersed** samples are returned: every frequency channel contributes to each one. So the output has `nt - maxdelay` samples, where `maxdelay` is the dispersion delay across the band at the highest DM, in samples. The DM transform is an `(nt - maxdelay) × ndms` matrix, so each DM's time series is a contiguous column. Data with fewer than `maxdelay + 1` samples throws an `ArgumentError`.
@@ -45,14 +45,14 @@ Both run on one cache-tiled, SIMD-vectorised and multithreaded engine, modelled 
 
 ```julia
 plan = DDPlan(fₕ, Δf, nf, δt, dms)          # delay tables and DM tiling
-out = dedisp(I, plan)                       # nsamples(plan, nt) × ndms(plan)
-dedisp!(out, I, plan)                       # in place
+out = dd(I, plan)                       # nsamples(plan, nt) × ndms(plan)
+dd!(out, I, plan)                       # in place
 ```
 
 The engine reads each channel's samples contiguously, so an `nf × nt` matrix is transposed once before dedispersion. If your data is already stored time-first (`nt × nf`, as `It`), pass it as a lazy transpose, `transpose(It)` or `It'`, and no copy is made:
 
 ```julia
-out = dedisp(transpose(It), plan)
+out = dd(transpose(It), plan)
 ```
 
 8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
@@ -73,7 +73,7 @@ using DirectDedispersion
 # Skip the SIGPROC header: the data are 2000 samples of 96 8-bit channels.
 data = read("test/data/frb010724.fil")
 I = reshape(data[end-96*2000+1:end], 96, :)
-ts = dedisp(I, 1516.5, 288.0, 1e-3, 375.0)
+ts = dd(I, 1516.5, 288.0, 1e-3, 375.0)
 ```
 
 </div>
