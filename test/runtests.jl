@@ -15,6 +15,11 @@ naive(It, p) = [
     for t ∈ 1:nsamples(p, size(It, 1)), d ∈ 1:ndms(p)
 ]
 
+# FRB 010724, the Lorimer burst: 2 s of Parkes data around the burst, at a DM
+# of 375 pc cm⁻³. After its SIGPROC header come 2000 spectra of 96 channels of
+# 3 MHz, highest first (centred at 1516.5 MHz), one every millisecond.
+lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*2000+1:end], 96, :)
+
 @testset "DirectDedispersion.jl" begin
     rng = Xoshiro(42)
 
@@ -119,5 +124,16 @@ naive(It, p) = [
         DMT = dd(I, fₕ, Δf, δt, 0.0, 200.0, 201)
         @test size(DMT) == (nt - DDPlan(fₕ, Δf, nf, δt, [200.0]).maxdelay, 201)
         @test Tuple(argmax(DMT)) == (t₀, 101)
+    end
+
+    @testset "FRB 010724, the Lorimer burst" begin
+        I = lorimer()
+        ts = dd(I, 1516.5, 288.0, 1e-3, 375.0)
+        @test length(ts) == 1651
+        @test argmax(ts) == 690
+        p = DDPlan(1516.5, 288.0, 96, 1e-3, 0.0:5.0:750.0)
+        t, d = Tuple(argmax(dd(I, p)))
+        @test abs(dms(p)[d] - 375) ≤ 10
+        @test abs(t - 690) ≤ 3
     end
 end

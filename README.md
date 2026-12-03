@@ -76,6 +76,13 @@ I = reshape(data[end-96*2000+1:end], 96, :)
 ts = dd(I, 1516.5, 288.0, 1e-3, 375.0)
 ```
 
+The plot can be made again with [**this script**](./scripts/plot/plot_example.jl):
+
+```bash
+julia --project=scripts/plot -e 'using Pkg; Pkg.instantiate()'
+julia --project=scripts/plot scripts/plot/plot_example.jl
+```
+
 </div>
 
 [gitmoji]: https://gitmoji.dev
