@@ -1,8 +1,13 @@
 """
     DDPlan(fₕ, Δf, nf, δt, dms)
+    DDPlan(fₕ, Δf, nf, δt, dmₗ, dmₕ, ndms)
+    DDPlan(spec::DynamicSpectrum, dms)
+    DDPlan(spec::DynamicSpectrum, dmₗ, dmₕ, ndms)
 
 Precomputed delay tables and DM tiling for direct dedispersion of `nf`
-channels, sampled every `δt` seconds, at each DM in `dms` (pc cm⁻³).
+channels, sampled every `δt` seconds, at each DM in `dms` (pc cm⁻³), or at
+`ndms` DMs evenly spaced from `dmₗ` to `dmₕ`. A `DynamicSpectrum` `spec` gives
+its own band and sampling time.
 
 Channel `c` (`1 ≤ c ≤ nf`) is centred at `fₕ - (c - 1) * Δf / nf` MHz, so `fₕ`
 is the centre of the highest channel and `Δf` is the total bandwidth. Delays are
@@ -12,7 +17,7 @@ DMs are sorted and grouped into tiles of `tdm` trials whose per-channel delay
 spread is at most one time tile, so that every trial in a tile can be summed
 from one staged window of each channel.
 """
-struct DDPlan
+struct DDPlan <: AbstractDedispersionPlan
     nf::Int
     dms::Vector{Float64}
     order::Vector{Int}          # tile slot → DM index (DMs sorted ascending)
@@ -25,35 +30,19 @@ struct DDPlan
     maxdelay::Int
 end
 
-"""Dispersion constant, in MHz² pc⁻¹ cm³ s."""
-const 𝓓 = 4.1488064239e3
-
 """Samples per time tile: the output length of one unit of work."""
 const TIME_TILE = 512
 
 """Largest number of DM trials that share one set of staged windows."""
 const MAX_TILE_DM = 256
 
-"""
-    delay(f, fₕ, δt, dm)
-
-Dispersion delay of frequency `f` relative to `fₕ` (both in MHz), at DM `dm`,
-in whole samples of `δt` seconds.
-"""
-delay(f, fₕ, δt, dm) = round(Int, 𝓓 * dm * (inv(f)^2 - inv(fₕ)^2) / δt)
-
 function DDPlan(fₕ::Real, Δf::Real, nf::Integer, δt::Real, dms::AbstractVector{<:Real})
-    nf ≥ 1 || throw(ArgumentError("need at least one channel, got nf = $nf"))
-    δt > 0 || throw(ArgumentError("sampling time must be positive, got δt = $δt"))
-    Δf ≥ 0 || throw(ArgumentError("bandwidth must be non-negative, got Δf = $Δf"))
-    isempty(dms) && throw(ArgumentError("need at least one DM"))
-    all(≥(0), dms) || throw(ArgumentError("DMs must be non-negative"))
-    fₗ = fₕ - (nf - 1) * Δf / nf
-    fₗ > 0 || throw(ArgumentError("lowest channel frequency must be positive, got $fₗ MHz"))
+    checkband(fₕ, Δf, nf, δt)
+    checkdms(dms)
 
     dms = collect(Float64, dms)
     ndm = length(dms)
-    freqs = [fₕ - (c - 1) * Δf / nf for c ∈ 1:nf]
+    freqs = [chanfreq(fₕ, Δf, nf, c) for c ∈ 1:nf]
     delays = [delay(f, fₕ, δt, dm) for f ∈ freqs, dm ∈ dms]
     order = sortperm(dms)
 
@@ -107,6 +96,9 @@ function tile_spread(delays, order, tdm)
     end
     s
 end
+
+"""Number of channels of `plan`."""
+nchans(plan::DDPlan) = plan.nf
 
 """Number of DM trials in `plan`."""
 ndms(plan::DDPlan) = length(plan.dms)

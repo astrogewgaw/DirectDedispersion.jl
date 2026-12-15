@@ -15,79 +15,25 @@ function Scratch{W,A}(plan::DDPlan, G::Int) where {W,A}
     Scratch{W,A}(zeros(W, (G + 1) * wstride), zeros(W, n), zeros(A, W === A ? 0 : n), wstride)
 end
 
-"""
-    dd!(out, I, plan::DDPlan)
-
-Dedisperses the `nf × nt` dynamic spectrum `I` at every DM in `plan` into
-`out`, of size `nsamples(plan, nt) × ndms(plan)`:
-
-    out[t, d] = Σ_c I[c, t + plan.delays[c, d]]
-
-Only fully dedispersed samples are produced: every channel contributes to each.
-Runs on `Threads.nthreads()` tasks.
-
-The engine reads each channel's samples contiguously, so `I` is transposed
-first, unless it is a lazy transpose (`transpose(It)`, `It'` or
-`PermutedDimsArray(It, (2, 1))`) of time-first `nt × nf` data, which is used as
-is, without a copy.
-"""
-dd!(out::AbstractMatrix, I::AbstractMatrix{<:Real}, plan::DDPlan) = _dedisp!(out, timefirst(I), plan)
+outeltype(::DDPlan, ::Type{T}) where {T} = lanetypes(T)[2]
 
 """
-    dd(I, plan::DDPlan)
+    dedisperse_kernel!(out, It, plan::DDPlan)
 
-Allocating version of [`dd!`](@ref). Returns an
-`nsamples(plan, nt) × ndms(plan)` matrix; its eltype is `Int32` for 8-bit
-input, `Int64` for other integers and the input's own type for floats.
+[`dd!`](@ref) on time-first `nt × nf` data `It`, with `out` already checked.
 """
-function dd(I::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
-    _, A = lanetypes(T)
-    out = Matrix{A}(undef, max(0, nsamples(plan, size(I, 2))), ndms(plan))
-    dd!(out, I, plan)
-end
-
-"""
-    _dedisp!(out, It, plan)
-
-[`dd!`](@ref) on time-first `nt × nf` data `It`.
-"""
-function _dedisp!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
-    nt, nf = size(It)
-    nf == plan.nf || throw(DimensionMismatch("input has $nf channels, plan has $(plan.nf)"))
-    nout = nsamples(plan, nt)
-    nout ≥ 1 || throw(ArgumentError(
-        "$nt samples are too few to dedisperse fully: the largest delay is $(plan.maxdelay) samples"))
-    size(out) == (nout, ndms(plan)) ||
-        throw(DimensionMismatch("output has size $(size(out)), expected $((nout, ndms(plan)))"))
+function dedisperse_kernel!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::DDPlan) where {T<:Real}
     W, A = lanetypes(T)
-    run!(out, It, plan, W, A, Val(min(changroup(W), nf)))
+    run!(out, It, plan, W, A, Val(min(changroup(W), size(It, 2))))
 end
 
 function run!(out, It, plan, ::Type{W}, ::Type{A}, ::Val{G}) where {W,A,G}
     nout = nsamples(plan, size(It, 1))
     ntiles = cld(ndms(plan), plan.tdm)
     # The DM tile varies fastest, so units running at the same time read
-    # overlapping input.
+    # overlapping input. Each task has scratch buffers of its own.
     nunits = cld(nout, TIME_TILE) * ntiles
-    ntasks = min(Threads.nthreads(), nunits)
-    next = Threads.Atomic{Int}(1)
-    if ntasks == 1
-        worker!(out, It, plan, W, A, Val(G), next, nunits, ntiles)
-    else
-        @sync for _ ∈ 1:ntasks
-            Threads.@spawn worker!(out, It, plan, W, A, Val(G), next, nunits, ntiles)
-        end
-    end
-    out
-end
-
-"""
-Runs units of work, claimed dynamically from the shared counter `next`, with
-scratch buffers owned by this task alone.
-"""
-function worker!(out, It, plan, ::Type{W}, ::Type{A}, ::Val{G}, next, nunits, ntiles) where {W,A,G}
-    scratch = Scratch{W,A}(plan, G)
-    while (u = Threads.atomic_add!(next, 1)) ≤ nunits
+    tforeach(nunits; scratch=_ -> Scratch{W,A}(plan, G)) do u, scratch
         unit!(out, It, plan, scratch, u, ntiles, Val(G))
     end
     out

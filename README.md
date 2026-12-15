@@ -59,6 +59,30 @@ out = dd(transpose(It), plan)
 
 8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
 
+## The shared API
+
+`DirectDedispersion` is built on [**`DedispersionBase.jl`**](../DedispersionBase), and has the same API as its sibling packages: only the names, `dd` and `DDPlan`, and the keywords of the plan change. Every form takes either a plain `nf × nt` matrix `I`, with the centre of its highest channel `fₕ` and its total bandwidth `Δf` (both in MHz) and its sampling time `δt` (in seconds), or a TimeDomainData `DynamicSpectrum` `spec`, which carries them, in either channel order. The latter returns `DMTransform`s, with their start time, sampling time and reference frequency set.
+
+```julia
+plan = DDPlan(fₕ, Δf, nf, δt, dms)             # any vector of DMs (pc cm⁻³)
+plan = DDPlan(fₕ, Δf, nf, δt, dmₗ, dmₕ, ndms)   # ndms DMs evenly spaced from dmₗ to dmₕ
+plan = DDPlan(spec, dms)                        # the band and sampling of a DynamicSpectrum
+
+out = dd(I, plan)                                 # I: nf × nt, highest frequency first
+out = dd(I, fₕ, Δf, δt, dms)                   # building the plan on the way
+out = dd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)
+dmt = dd(spec, plan)                              # a DMTransform
+dmt = dd(spec, dms)
+dmt = dd(spec, dmₗ, dmₕ, ndms)
+dd!(out, …)                                       # in place, for every form above
+
+sd = Dedisperser(plan)                             # a stream, block by block
+out = process!(sd, block)                          # every output sample now ready
+reset!(sd)                                         # start a new stream
+```
+
+`dedisperse` and `dedisperse!` do the same as `dd` and `dd!`, for the plan of any of these packages. Delays use the dispersion constant `KDM = 4.1488064239 × 10³` MHz² pc⁻¹ cm³ s. `dd(I, fₕ, Δf, δt, dm)` and `dd(spec, dm)`, with a single DM, return a single time series (a `TimeSeries` for `spec`).
+
 ## Example
 
 Here is the time series of **FRB 010724**, the [**Lorimer burst**](https://doi.org/10.1126/science.1147532), dedispersed by `DirectDedispersion.jl` at its DM of 375 pc cm$^{-3}$:

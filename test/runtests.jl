@@ -1,6 +1,7 @@
 using Test
 using Random
 using DirectDedispersion
+using TimeDomainData
 
 const fₕ = 498.4375
 const Δf = 200.0
@@ -89,17 +90,33 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         p = DDPlan(fₕ, Δf, 64, δt, range(0, 60, 31))
         ref = dd(I, p)
         @test dd(I, fₕ, Δf, δt, 0, 60, 31) == ref
+        @test dd(I, fₕ, Δf, δt, range(0, 60, 31)) == ref
+        @test DDPlan(fₕ, Δf, 64, δt, 0, 60, 31).delays == p.delays
         # One DM has a smaller largest delay, so a longer output.
         ts = dd(I, fₕ, Δf, δt, 30.0)
         @test length(ts) == nsamples(DDPlan(fₕ, Δf, 64, δt, [30.0]), 5000)
         @test ts[axes(ref, 1)] == ref[:, 16]
 
         DMT = zeros(Int32, size(ref))
-        @test dd!(DMT, I, fₕ, Δf, δt, 0, 60) === DMT
+        @test dd!(DMT, I, fₕ, Δf, δt, 0, 60, 31) === DMT
         @test DMT == ref
+        fill!(DMT, 0)
+        @test dd!(DMT, I, fₕ, Δf, δt, range(0, 60, 31)) == ref
+        @test dedisperse(I, p) == ref
         X = zeros(Float64, length(ts))
         @test dd!(X, I, fₕ, Δf, δt, 30.0) === X
         @test X == ts
+    end
+
+    @testset "streaming: blocks of $nb" for nb ∈ (1, 97, 1000, 20_000)
+        I = rand(rng, UInt8, 64, 20_000)
+        p = DDPlan(fₕ, Δf, 64, δt, range(0, 60, 31))
+        ref = dd(I, p)
+        sd = Dedisperser(p, UInt8)
+        outs = [process!(sd, I[:, t:min(t + nb - 1, end)]) for t ∈ 1:nb:size(I, 2)]
+        @test reduce(vcat, outs) == ref
+        reset!(sd)
+        @test process!(sd, I) == ref
     end
 
     @testset "errors" begin
@@ -135,5 +152,46 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         t, d = Tuple(argmax(dd(I, p)))
         @test abs(dms(p)[d] - 375) ≤ 10
         @test abs(t - 690) ≤ 3
+    end
+
+    @testset "TimeDomainData" begin
+        I = lorimer()
+        ds = DynamicSpectrum(I; fch1=1516.5, foff=-3.0, tsamp=1e-3, tstart=52133.0,
+                             info=ObservationInfo(source="FRB 010724"))
+        @test DDPlan(ds, [375.0]).delays == DDPlan(1516.5, 288.0, 96, 1e-3, [375.0]).delays
+
+        ts = dd(ds, 375.0)
+        @test ts isa TimeSeries
+        @test parent(ts) == dd(I, 1516.5, 288.0, 1e-3, 375.0)
+        @test (sampletime(ts), starttime(ts), dm(ts), source(ts)) == (1e-3, 52133.0, 375.0, "FRB 010724")
+        @test reffreq(ts) == 1516.5
+        @test argmax(ts) == 690
+
+        p = DDPlan(ds, 0.0:5.0:750.0)
+        dmt = dd(ds, p)
+        @test dmt isa DMTransform
+        @test parent(dmt) == dd(I, p)
+        @test dms(dmt) == dms(p) == collect(0.0:5.0:750.0)
+        @test ndms(dmt) == ndms(p) == 151
+        @test nsamples(dmt) == nsamples(p, ds) == nsamples(p, 2000)
+        @test (sampletime(dmt), starttime(dmt), source(dmt)) == (1e-3, 52133.0, "FRB 010724")
+        @test reffreq(dmt) == 1516.5
+        @test parent(dd(ds, 0.0, 750.0, 151)) == parent(dmt)
+        @test parent(dd(ds, 0.0:5.0:750.0)) == parent(dmt)
+        @test DDPlan(ds, 0.0, 750.0, 151).delays == p.delays
+        @test parent(dd!(zeros(Int32, size(dmt)), ds, 0.0, 750.0, 151)) == parent(dmt)
+
+        out = zeros(Int32, size(dmt))
+        r = dd!(out, ds, p)
+        @test r isa DMTransform && parent(r) === out && r == dmt
+
+        # The same band stored lowest frequency first gives the same result.
+        up = DynamicSpectrum(reverse(I; dims=1); fch1=1231.5, foff=3.0, tsamp=1e-3)
+        @test parent(dd(up, 375.0)) == parent(ts)
+        @test parent(dd(up, p)) == parent(dmt)
+
+        # Data stored time-first, behind a lazy transpose.
+        tf = DynamicSpectrum(transpose(permutedims(I)); fch1=1516.5, foff=-3.0, tsamp=1e-3)
+        @test parent(dd(tf, p)) == parent(dmt)
     end
 end

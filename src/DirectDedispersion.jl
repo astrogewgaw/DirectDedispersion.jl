@@ -1,58 +1,59 @@
 """
-Direct dedispersion of radio dynamic spectra, into a single dedispersed time
-series or a DM transform ([`dd`](@ref)). Both run on one tiled,
-multithreaded engine driven by a precomputed [`DDPlan`](@ref).
+Direct dedispersion of radio dynamic spectra, into a DM transform or a single
+dedispersed time series ([`dd`](@ref)), on a tiled, multithreaded engine driven
+by a precomputed [`DDPlan`](@ref), on whole arrays or block by block
+([`Dedisperser`](@ref)).
+
+Every function takes either a plain `nf × nt` matrix with its frequencies and
+sampling time, or a TimeDomainData `DynamicSpectrum`, which carries them. The
+latter returns a `DMTransform` or `TimeSeries`.
 """
 module DirectDedispersion
 
-using LinearAlgebra: Adjoint, Transpose
+using DedispersionBase: @dedispersion_api, @planforms, AbstractDedispersionPlan, Dedisperser, KDM as 𝓓,
+    chanfreq, checkband, checkdms, dedisperse, dedisperse!, delay, process!, reset!, tforeach,
+    timefirst, transpose_blocked
+import DedispersionBase: dedisperse_kernel!, outeltype
+using TimeDomainData: DynamicSpectrum, TimeSeries, bandwidth, descending, fhigh, info, sampletime,
+    starttime
+import TimeDomainData: dms, nchans, ndms, nsamples
 
-export DDPlan, dd, dd!, dms, ndms, nsamples
+export DDPlan, Dedisperser, dd, dd!, dedisperse, dedisperse!, dms, ndms, nsamples, process!, reset!
 
 include("plan.jl")
 include("kernels.jl")
 include("engine.jl")
-include("transpose.jl")
+
+@planforms DDPlan
+@dedispersion_api dd dd! DDPlan
+
+include("timedomain.jl")
 
 """
-    dd(I, fₕ, Δf, δt, dm)
+    dd(I, fₕ, Δf, δt, dm::Real) -> Vector
 
-Dedisperses the `nf × nt` dynamic spectrum `I` at DM `dm` into a time series of
-`nt - maxdelay` fully dedispersed samples. `fₕ` is the centre of the highest
-channel (the first row of `I`), `Δf` the total bandwidth (both in MHz), and
-`δt` the sampling time (in seconds).
+Dedisperses the `nf × nt` dynamic spectrum `I` at the single DM `dm` into a
+time series of `nt - maxdelay` fully dedispersed samples.
 """
-dd(I::AbstractMatrix, fₕ, Δf, δt, dm::Real) =
+dd(I::AbstractMatrix, fₕ::Real, Δf::Real, δt::Real, dm::Real) =
     vec(dd(I, DDPlan(fₕ, Δf, size(I, 1), δt, [dm])))
 
 """
-    dd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)
-
-DM transform of the `nf × nt` dynamic spectrum `I`, over `ndms` DMs evenly
-spaced from `dmₗ` to `dmₕ`: an `(nt - maxdelay) × ndms` matrix, with each
-column the time series at one DM. Arguments are as for the single-DM `dd`.
-"""
-dd(I::AbstractMatrix, fₕ, Δf, δt, dmₗ, dmₕ, ndms::Integer) =
-    dd(I, DDPlan(fₕ, Δf, size(I, 1), δt, range(dmₗ, dmₕ, ndms)))
-
-"""
-    dd!(X, I, fₕ, Δf, δt, dm)
+    dd!(X::AbstractVector, I, fₕ, Δf, δt, dm::Real)
 
 In-place version of the single-DM [`dd`](@ref): `X` must have length
 `nt - maxdelay`.
 """
-function dd!(X::AbstractVector, I::AbstractMatrix, fₕ, Δf, δt, dm::Real)
+function dd!(X::AbstractVector, I::AbstractMatrix, fₕ::Real, Δf::Real, δt::Real, dm::Real)
     dd!(reshape(X, :, 1), I, DDPlan(fₕ, Δf, size(I, 1), δt, [dm]))
     X
 end
 
-"""
-    dd!(DMT, I, fₕ, Δf, δt, dmₗ, dmₕ)
-
-In-place version of the DM-transform [`dd`](@ref), over `size(DMT, 2)` DMs
-from `dmₗ` to `dmₕ`. `DMT` must have `nt - maxdelay` rows.
-"""
-dd!(DMT::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dmₗ, dmₕ) =
-    dd!(DMT, I, DDPlan(fₕ, Δf, size(I, 1), δt, range(dmₗ, dmₕ, size(DMT, 2))))
+# The single-DM forms above also match a `DynamicSpectrum` with four numbers,
+# as do the forms of `@dedispersion_api`: these settle which applies.
+dd(spec::DynamicSpectrum, a::Real, b::Real, c::Real, d::Real; kw...) =
+    dedisperse(spec, DDPlan(spec, a, b, c, d; kw...))
+dd!(out::AbstractVector, spec::DynamicSpectrum, a::Real, b::Real, c::Real, d::Real; kw...) =
+    dedisperse!(out, spec, DDPlan(spec, a, b, c, d; kw...))
 
 end
