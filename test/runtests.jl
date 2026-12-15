@@ -195,3 +195,9 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test parent(dd(tf, p)) == parent(dmt)
     end
 end
+
+using Aqua
+
+@testset "Aqua" begin
+    Aqua.test_all(DirectDedispersion)
+end

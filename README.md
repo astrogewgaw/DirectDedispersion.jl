@@ -37,8 +37,8 @@ using DirectDedispersion
 # fₕ: centre of the highest channel (MHz), Δf: total bandwidth (MHz),
 # δt: sampling time (s).
 
-ts = dd(I, fₕ, Δf, δt, dm)                 # dedispersed time series at one DM
-DMT = dd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)     # DM transform: one column per DM
+ts = dd(I, fₕ, Δf, δt, dm)               # dedispersed time series at one DM
+DMT = dd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)  # DM transform: one column per DM
 ```
 
 Only **fully dedispersed** samples are returned: every frequency channel contributes to each one. So the output has `nt - maxdelay` samples, where `maxdelay` is the dispersion delay across the band at the highest DM, in samples. The DM transform is an `(nt - maxdelay) × ndms` matrix, so each DM's time series is a contiguous column. Data with fewer than `maxdelay + 1` samples throws an `ArgumentError`.
@@ -46,9 +46,9 @@ Only **fully dedispersed** samples are returned: every frequency channel contrib
 Both run on one cache-tiled, SIMD-vectorised and multithreaded engine, modelled on the direct dedispersion (DDMT) CPU engine in [**`dmt`**][dmt]. Start Julia with `-t auto` to use every core. To dedisperse data repeatedly with the same parameters, build the plan once:
 
 ```julia
-plan = DDPlan(fₕ, Δf, nf, δt, dms)          # delay tables and DM tiling
-out = dd(I, plan)                       # nsamples(plan, nt) × ndms(plan)
-dd!(out, I, plan)                       # in place
+plan = DDPlan(fₕ, Δf, nf, δt, dms)  # delay tables and DM tiling
+out = dd(I, plan)                   # nsamples(plan, nt) × ndms(plan)
+dd!(out, I, plan)                   # in place
 ```
 
 The engine reads each channel's samples contiguously, so an `nf × nt` matrix is transposed once before dedispersion. If your data is already stored time-first (`nt × nf`, as `It`), pass it as a lazy transpose, `transpose(It)` or `It'`, and no copy is made:
@@ -61,24 +61,24 @@ out = dd(transpose(It), plan)
 
 ## The shared API
 
-`DirectDedispersion` is built on [**`DedispersionBase.jl`**](../DedispersionBase), and has the same API as its sibling packages: only the names, `dd` and `DDPlan`, and the keywords of the plan change. Every form takes either a plain `nf × nt` matrix `I`, with the centre of its highest channel `fₕ` and its total bandwidth `Δf` (both in MHz) and its sampling time `δt` (in seconds), or a TimeDomainData `DynamicSpectrum` `spec`, which carries them, in either channel order. The latter returns `DMTransform`s, with their start time, sampling time and reference frequency set.
+`DirectDedispersion` is built on [**`DedispersionBase.jl`**](https://github.com/astrogewgaw/DedispersionBase.jl), and has the same API as its sibling packages: only the names, `dd` and `DDPlan`, and the keywords of the plan change. Every form takes either a plain `nf × nt` matrix `I`, with the centre of its highest channel `fₕ` and its total bandwidth `Δf` (both in MHz) and its sampling time `δt` (in seconds), or a TimeDomainData `DynamicSpectrum` `spec`, which carries them, in either channel order. The latter returns `DMTransform`s, with their start time, sampling time and reference frequency set.
 
 ```julia
 plan = DDPlan(fₕ, Δf, nf, δt, dms)             # any vector of DMs (pc cm⁻³)
-plan = DDPlan(fₕ, Δf, nf, δt, dmₗ, dmₕ, ndms)   # ndms DMs evenly spaced from dmₗ to dmₕ
-plan = DDPlan(spec, dms)                        # the band and sampling of a DynamicSpectrum
+plan = DDPlan(fₕ, Δf, nf, δt, dmₗ, dmₕ, ndms)  # ndms DMs evenly spaced from dmₗ to dmₕ
+plan = DDPlan(spec, dms)                       # the band and sampling of a DynamicSpectrum
 
-out = dd(I, plan)                                 # I: nf × nt, highest frequency first
+out = dd(I, plan)                              # I: nf × nt, highest frequency first
 out = dd(I, fₕ, Δf, δt, dms)                   # building the plan on the way
 out = dd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms)
-dmt = dd(spec, plan)                              # a DMTransform
+dmt = dd(spec, plan)                           # a DMTransform
 dmt = dd(spec, dms)
 dmt = dd(spec, dmₗ, dmₕ, ndms)
-dd!(out, …)                                       # in place, for every form above
+dd!(out, …)                                    # in place, for every form above
 
-sd = Dedisperser(plan)                             # a stream, block by block
-out = process!(sd, block)                          # every output sample now ready
-reset!(sd)                                         # start a new stream
+sd = Dedisperser(plan)                         # a stream, block by block
+out = process!(sd, block)                      # every output sample now ready
+reset!(sd)                                     # start a new stream
 ```
 
 `dedisperse` and `dedisperse!` do the same as `dd` and `dd!`, for the plan of any of these packages. Delays use the dispersion constant `KDM = 4.1488064239 × 10³` MHz² pc⁻¹ cm³ s. `dd(I, fₕ, Δf, δt, dm)` and `dd(spec, dm)`, with a single DM, return a single time series (a `TimeSeries` for `spec`).

@@ -1,7 +1,7 @@
 name = "DirectDedispersion"
 uuid = "a2b09c40-4565-4331-b8db-e5f4adc7e768"
 authors = ["Ujjwal Panda <ujjwalpanda97@gmail.com>"]
-version = "0.3.0"
+version = "0.1.0"
 
 [deps]
 DedispersionBase = "147ac7aa-d35f-48be-b111-6f33f80b9107"
