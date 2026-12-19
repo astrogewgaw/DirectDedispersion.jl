@@ -6,6 +6,10 @@
 ![License][license]
 ![GitHub Stars][stars]
 [![Gitmoji Badge][gitmoji_badge]][gitmoji]
+[![CI][ci_badge]][ci]
+[![Coverage][coverage_badge]][coverage]
+[![Code Style: Blue][blue_badge]][blue]
+[![Code Style: Runic][runic_badge]][runic]
 
 <br/>
 </div>
@@ -61,7 +65,7 @@ out = dd(transpose(It), plan)
 
 ## The shared API
 
-`DirectDedispersion` is built on [**`DedispersionBase.jl`**](https://github.com/astrogewgaw/DedispersionBase.jl), and has the same API as its sibling packages: only the names, `dd` and `DDPlan`, and the keywords of the plan change. Every form takes either a plain `nf × nt` matrix `I`, with the centre of its highest channel `fₕ` and its total bandwidth `Δf` (both in MHz) and its sampling time `δt` (in seconds), or a TimeDomainData `DynamicSpectrum` `spec`, which carries them, in either channel order. The latter returns `DMTransform`s, with their start time, sampling time and reference frequency set.
+`DirectDedispersion` is built on [**`DedispersionBase.jl`**](https://github.com/astrogewgaw/DedispersionBase.jl), and has the same API as its sibling packages: only the names, `dd` and `DDPlan`, and the keywords of the plan change. Every form takes either a plain `nf × nt` matrix `I`, with the centre of its highest channel `fₕ` and its total bandwidth `Δf` (both in MHz) and its sampling time `δt` (in seconds), or a TimeDomainRadioData `DynamicSpectrum` `spec`, which carries them, in either channel order. The latter returns `DMTransform`s, with their start time, sampling time and reference frequency set.
 
 ```julia
 plan = DDPlan(fₕ, Δf, nf, δt, dms)             # any vector of DMs (pc cm⁻³)
@@ -117,3 +121,11 @@ julia --project=scripts/plot scripts/plot/plot_example.jl
 [gitmoji_badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
 [stars]: https://img.shields.io/github/stars/astrogewgaw/DirectDedispersion.jl?style=for-the-badge
 [license]: https://img.shields.io/github/license/astrogewgaw/DirectDedispersion.jl?style=for-the-badge
+[ci]: https://github.com/astrogewgaw/DirectDedispersion.jl/actions/workflows/CI.yml
+[ci_badge]: https://img.shields.io/github/actions/workflow/status/astrogewgaw/DirectDedispersion.jl/CI.yml?branch=main&label=CI&style=for-the-badge
+[coverage]: https://codecov.io/gh/astrogewgaw/DirectDedispersion.jl
+[coverage_badge]: https://img.shields.io/codecov/c/github/astrogewgaw/DirectDedispersion.jl?style=for-the-badge
+[blue]: https://github.com/JuliaDiff/BlueStyle
+[blue_badge]: https://img.shields.io/badge/code%20style-blue-4495d1.svg?style=for-the-badge
+[runic]: https://github.com/fredrikekre/Runic.jl
+[runic_badge]: https://img.shields.io/badge/code_style-%E1%9A%B1%E1%9A%A2%E1%9A%BE%E1%9B%81%E1%9A%B2-black?style=for-the-badge

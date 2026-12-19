@@ -1,4 +1,4 @@
-# Methods on TimeDomainData's containers. A `DynamicSpectrum` carries its own
+# Methods on TimeDomainRadioData's containers. A `DynamicSpectrum` carries its own
 # frequencies and sampling time, and is put highest-frequency first with
 # `descending`, so none of `fₕ`, `Δf`, `δt` need to be passed. Output sample `t`
 # is aligned with input sample `t` at the highest frequency, so results keep the

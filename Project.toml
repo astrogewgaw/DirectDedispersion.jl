@@ -5,13 +5,13 @@ version = "0.1.0"
 
 [deps]
 DedispersionBase = "147ac7aa-d35f-48be-b111-6f33f80b9107"
-TimeDomainData = "05de5e89-5509-4d12-b219-f9b67abd371d"
+TimeDomainRadioData = "05de5e89-5509-4d12-b219-f9b67abd371d"
 
 [sources]
 DedispersionBase = {path = "../DedispersionBase"}
-TimeDomainData = {path = "../TimeDomainData"}
+TimeDomainRadioData = {path = "../TimeDomainRadioData"}
 
 [compat]
 DedispersionBase = "0.1"
-TimeDomainData = "0.1"
+TimeDomainRadioData = "0.1"
 julia = "1.10"

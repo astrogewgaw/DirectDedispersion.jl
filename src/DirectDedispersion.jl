@@ -5,7 +5,7 @@ by a precomputed [`DDPlan`](@ref), on whole arrays or block by block
 ([`Dedisperser`](@ref)).
 
 Every function takes either a plain `nf × nt` matrix with its frequencies and
-sampling time, or a TimeDomainData `DynamicSpectrum`, which carries them. The
+sampling time, or a TimeDomainRadioData `DynamicSpectrum`, which carries them. The
 latter returns a `DMTransform` or `TimeSeries`.
 """
 module DirectDedispersion
@@ -14,9 +14,9 @@ using DedispersionBase: @dedispersion_api, @planforms, AbstractDedispersionPlan,
     chanfreq, checkband, checkdms, dedisperse, dedisperse!, delay, process!, reset!, tforeach,
     timefirst, transpose_blocked
 import DedispersionBase: dedisperse_kernel!, outeltype
-using TimeDomainData: DynamicSpectrum, TimeSeries, bandwidth, descending, fhigh, info, sampletime,
+using TimeDomainRadioData: DynamicSpectrum, TimeSeries, bandwidth, descending, fhigh, info, sampletime,
     starttime
-import TimeDomainData: dms, nchans, ndms, nsamples
+import TimeDomainRadioData: dms, nchans, ndms, nsamples
 
 export DDPlan, Dedisperser, dd, dd!, dedisperse, dedisperse!, dms, ndms, nsamples, process!, reset!
 
