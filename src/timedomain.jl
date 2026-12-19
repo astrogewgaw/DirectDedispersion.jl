@@ -13,5 +13,5 @@ fully dedispersed samples.
 function dd(ds::DynamicSpectrum, dm::Real)
     d = descending(ds)
     x = dd(parent(d), fhigh(d), bandwidth(d), sampletime(d), dm)
-    TimeSeries(x, sampletime(d), starttime(d), dm, info(d), fhigh(d))
+    return TimeSeries(x, sampletime(d), starttime(d), dm, info(d), fhigh(d))
 end

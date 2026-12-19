@@ -7,7 +7,7 @@
 using Pkg
 # `[sources]` in bench/Project.toml needs Julia 1.11; before that, it is
 # ignored and the registered release would be benchmarked instead.
-VERSION < v"1.11" && Pkg.develop(path = dirname(@__DIR__))
+VERSION < v"1.11" && Pkg.develop(; path = dirname(@__DIR__))
 Pkg.instantiate()
 
 using BenchmarkTools
@@ -22,12 +22,20 @@ const CASES = [
 ]
 
 println("Threads: ", Threads.nthreads())
-for (; nf, nt, dms) ∈ CASES
+for (; nf, nt, dms) in CASES
     It = rand(UInt8, nt, nf)
     plan = DDPlan(fₕ, Δf, nf, δt, dms)
     out = Matrix{Int32}(undef, nsamples(plan, nt), ndms(plan))
     t = @belapsed dd!($out, $(transpose(It)), $plan)
     rate = nf * nsamples(plan, nt) * ndms(plan) / t
-    println(plan, ", nt = ", nt, ": ", round(1e3t; sigdigits = 3), " ms (",
-        round(rate / 1e9; sigdigits = 3), " G channel-samples/s)")
+    println(
+        plan,
+        ", nt = ",
+        nt,
+        ": ",
+        round(1.0e3t; sigdigits = 3),
+        " ms (",
+        round(rate / 1.0e9; sigdigits = 3),
+        " G channel-samples/s)",
+    )
 end

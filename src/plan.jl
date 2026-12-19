@@ -42,8 +42,8 @@ function DDPlan(fₕ::Real, Δf::Real, nf::Integer, δt::Real, dms::AbstractVect
 
     dms = collect(Float64, dms)
     ndm = length(dms)
-    freqs = [chanfreq(fₕ, Δf, nf, c) for c ∈ 1:nf]
-    delays = [delay(f, fₕ, δt, dm) for f ∈ freqs, dm ∈ dms]
+    freqs = [chanfreq(fₕ, Δf, nf, c) for c in 1:nf]
+    delays = [delay(f, fₕ, δt, dm) for f in freqs, dm in dms]
     order = sortperm(dms)
 
     tdm, spread = choose_tile(delays, order)
@@ -51,18 +51,18 @@ function DDPlan(fₕ::Real, Δf::Real, nf::Integer, δt::Real, dms::AbstractVect
     base = zeros(Int, nf, ntiles)
     spreads = zeros(Int, nf, ntiles)
     offs = zeros(Int, nf, ndm)
-    for t ∈ 1:ntiles
+    for t in 1:ntiles
         slots = tile_slots(t, tdm, ndm)
-        for c ∈ 1:nf
-            lo, hi = extrema(delays[c, order[s]] for s ∈ slots)
+        for c in 1:nf
+            lo, hi = extrema(delays[c, order[s]] for s in slots)
             base[c, t] = lo
             spreads[c, t] = hi - lo
-            for s ∈ slots
+            for s in slots
                 offs[c, s] = delays[c, order[s]] - lo
             end
         end
     end
-    DDPlan(nf, dms, order, delays, tdm, spread, base, spreads, offs, maximum(delays))
+    return DDPlan(nf, dms, order, delays, tdm, spread, base, spreads, offs, maximum(delays))
 end
 
 """Tile slots (indices into the sorted DM order) covered by tile `t`."""
@@ -84,17 +84,17 @@ function choose_tile(delays, order)
         end
         t ÷= 2
     end
-    1, 0
+    return 1, 0
 end
 
 function tile_spread(delays, order, tdm)
     ndm = length(order)
     s = 0
-    for t ∈ 1:cld(ndm, tdm), c ∈ axes(delays, 1)
-        lo, hi = extrema(delays[c, order[i]] for i ∈ tile_slots(t, tdm, ndm))
+    for t in 1:cld(ndm, tdm), c in axes(delays, 1)
+        lo, hi = extrema(delays[c, order[i]] for i in tile_slots(t, tdm, ndm))
         s = max(s, hi - lo)
     end
-    s
+    return s
 end
 
 """Number of channels of `plan`."""
@@ -115,6 +115,16 @@ channel contributes to each of them, so this is `nt - plan.maxdelay`.
 nsamples(plan::DDPlan, nt::Integer) = nt - plan.maxdelay
 
 function Base.show(io::IO, plan::DDPlan)
-    print(io, "DDPlan(", plan.nf, " channels, ", ndms(plan), " DMs in tiles of ",
-        plan.tdm, ", max delay ", plan.maxdelay, " samples)")
+    return print(
+        io,
+        "DDPlan(",
+        plan.nf,
+        " channels, ",
+        ndms(plan),
+        " DMs in tiles of ",
+        plan.tdm,
+        ", max delay ",
+        plan.maxdelay,
+        " samples)",
+    )
 end

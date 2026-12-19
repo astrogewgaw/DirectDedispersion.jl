@@ -1,3 +1,4 @@
+using Aqua
 using Test
 using Random
 using DirectDedispersion
@@ -11,15 +12,23 @@ wide(x::Integer) = Int(x)
 wide(x::Real) = Float64(x)
 
 """Reference: `out[t, d] = Σ_c It[t + delays[c, d], c]`, one sample at a time."""
-naive(It, p) = [
-    sum(wide(It[t+p.delays[c, d], c]) for c ∈ 1:p.nf)
-    for t ∈ 1:nsamples(p, size(It, 1)), d ∈ 1:ndms(p)
-]
+function naive(It, p)
+    return [
+        sum(wide(It[t + p.delays[c, d], c]) for c in 1:p.nf) for
+            t in 1:nsamples(p, size(It, 1)), d in 1:ndms(p)
+    ]
+end
 
 # FRB 010724, the Lorimer burst: 2 s of Parkes data around the burst, at a DM
 # of 375 pc cm⁻³. After its SIGPROC header come 2000 spectra of 96 channels of
 # 3 MHz, highest first (centred at 1516.5 MHz), one every millisecond.
-lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*2000+1:end], 96, :)
+function lorimer()
+    return reshape(
+        read(joinpath(@__DIR__, "data", "frb010724.fil"))[(end - 96 * 2000 + 1):end],
+        96,
+        :,
+    )
+end
 
 @testset "DirectDedispersion.jl" begin
     rng = Xoshiro(42)
@@ -27,8 +36,11 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
     @testset "DDPlan" begin
         dms = [30.0, 0.0, 12.5, 7.0]
         p = DDPlan(fₕ, Δf, 64, δt, dms)
-        f = [fₕ - (c - 1) * Δf / 64 for c ∈ 1:64]
-        @test p.delays == [round(Int, DirectDedispersion.𝓓 * dm * (f[c]^-2 - fₕ^-2) / δt) for c ∈ 1:64, dm ∈ dms]
+        f = [fₕ - (c - 1) * Δf / 64 for c in 1:64]
+        @test p.delays == [
+            round(Int, DirectDedispersion.𝓓 * dm * (f[c]^-2 - fₕ^-2) / δt) for
+                c in 1:64, dm in dms
+        ]
         @test all(iszero, p.delays[1, :])
         @test issorted(p.dms[p.order])
         @test p.maxdelay == maximum(p.delays)
@@ -43,7 +55,10 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test_throws ArgumentError DDPlan(100.0, 200.0, 64, δt, [1.0])
     end
 
-    @testset "matches reference: nf = $nf, ndm = $ndm" for nf ∈ (1, 5, 16, 37, 300), ndm ∈ (1, 7, 300)
+    @testset "matches reference: nf = $nf, ndm = $ndm" for nf in
+            (1, 5, 16, 37, 300),
+            ndm in (1, 7, 300)
+
         It = rand(rng, UInt8, 4097, nf)
         p = DDPlan(fₕ, Δf, nf, δt, 40 .* rand(rng, ndm))
         out = dd(transpose(It), p)
@@ -51,7 +66,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test out == naive(It, p)
     end
 
-    @testset "eltype $T" for T ∈ (Bool, Int8, UInt16, Int16, Float32, Float64)
+    @testset "eltype $T" for T in (Bool, Int8, UInt16, Int16, Float32, Float64)
         It = rand(rng, T, 3001, 48)
         p = DDPlan(fₕ, Δf, 48, δt, collect(0.0:0.5:40.0))
         out = dd(transpose(It), p)
@@ -61,14 +76,17 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
 
     @testset "8-bit sums do not overflow" begin
         It = fill(0xff, 1000, 600)
-        out = dd(transpose(It), DDPlan(500.0, 10.0, 600, 1e-3, [1.0, 2.0]))
+        out = dd(transpose(It), DDPlan(500.0, 10.0, 600, 1.0e-3, [1.0, 2.0]))
         @test all(==(255 * 600), out)
     end
 
-    @testset "blocked transpose: $T, $(m) × $(n)" for T ∈ (UInt8, Float64), (m, n) ∈ ((1, 1), (3, 1000), (65, 257), (130, 300), (64, 4096))
+    @testset "blocked transpose: $T, $(m) × $(n)" for T in (UInt8, Float64),
+            (m, n) in ((1, 1), (3, 1000), (65, 257), (130, 300), (64, 4096))
+
         A = rand(rng, T, m, n)
         @test DirectDedispersion.transpose_blocked(A) == permutedims(A)
-        @test DirectDedispersion.transpose_blocked(view(A, :, 1:n÷2+1)) == permutedims(A[:, 1:n÷2+1])
+        @test DirectDedispersion.transpose_blocked(view(A, :, 1:(n ÷ 2 + 1))) ==
+            permutedims(A[:, 1:(n ÷ 2 + 1)])
     end
 
     @testset "layouts" begin
@@ -108,12 +126,12 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test X == ts
     end
 
-    @testset "streaming: blocks of $nb" for nb ∈ (1, 97, 1000, 20_000)
+    @testset "streaming: blocks of $nb" for nb in (1, 97, 1000, 20_000)
         I = rand(rng, UInt8, 64, 20_000)
         p = DDPlan(fₕ, Δf, 64, δt, range(0, 60, 31))
         ref = dd(I, p)
         sd = Dedisperser(p, UInt8)
-        outs = [process!(sd, I[:, t:min(t + nb - 1, end)]) for t ∈ 1:nb:size(I, 2)]
+        outs = [process!(sd, I[:, t:min(t + nb - 1, end)]) for t in 1:nb:size(I, 2)]
         @test reduce(vcat, outs) == ref
         reset!(sd)
         @test process!(sd, I) == ref
@@ -123,15 +141,17 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         p = DDPlan(fₕ, Δf, 64, δt, [100.0])
         @test_throws ArgumentError dd(zeros(UInt8, 64, p.maxdelay), p)
         @test_throws DimensionMismatch dd(zeros(UInt8, 32, 10_000), p)
-        @test_throws DimensionMismatch dd!(zeros(Int32, 10, 1), zeros(UInt8, 64, 10_000), p)
+        @test_throws DimensionMismatch dd!(
+            zeros(Int32, 10, 1), zeros(UInt8, 64, 10_000), p
+        )
     end
 
     @testset "recovers a simulated burst" begin
         nf, nt, dm, t₀ = 128, 8192, 100.0, 3000
         I = rand(rng, UInt8(0):UInt8(20), nf, nt)
         p = DDPlan(fₕ, Δf, nf, δt, [dm])
-        for c ∈ 1:nf
-            I[c, t₀+p.delays[c, 1]] += 0x64
+        for c in 1:nf
+            I[c, t₀ + p.delays[c, 1]] += 0x64
         end
 
         ts = dd(I, fₕ, Δf, δt, dm)
@@ -145,10 +165,10 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
 
     @testset "FRB 010724, the Lorimer burst" begin
         I = lorimer()
-        ts = dd(I, 1516.5, 288.0, 1e-3, 375.0)
+        ts = dd(I, 1516.5, 288.0, 1.0e-3, 375.0)
         @test length(ts) == 1651
         @test argmax(ts) == 690
-        p = DDPlan(1516.5, 288.0, 96, 1e-3, 0.0:5.0:750.0)
+        p = DDPlan(1516.5, 288.0, 96, 1.0e-3, 0.0:5.0:750.0)
         t, d = Tuple(argmax(dd(I, p)))
         @test abs(dms(p)[d] - 375) ≤ 10
         @test abs(t - 690) ≤ 3
@@ -156,14 +176,22 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
 
     @testset "TimeDomainRadioData" begin
         I = lorimer()
-        ds = DynamicSpectrum(I; fch1=1516.5, foff=-3.0, tsamp=1e-3, tstart=52133.0,
-                             info=ObservationInfo(source="FRB 010724"))
-        @test DDPlan(ds, [375.0]).delays == DDPlan(1516.5, 288.0, 96, 1e-3, [375.0]).delays
+        ds = DynamicSpectrum(
+            I;
+            fch1 = 1516.5,
+            foff = -3.0,
+            tsamp = 1.0e-3,
+            tstart = 52133.0,
+            info = ObservationInfo(source = "FRB 010724"),
+        )
+        @test DDPlan(ds, [375.0]).delays ==
+            DDPlan(1516.5, 288.0, 96, 1.0e-3, [375.0]).delays
 
         ts = dd(ds, 375.0)
         @test ts isa TimeSeries
-        @test parent(ts) == dd(I, 1516.5, 288.0, 1e-3, 375.0)
-        @test (sampletime(ts), starttime(ts), dm(ts), source(ts)) == (1e-3, 52133.0, 375.0, "FRB 010724")
+        @test parent(ts) == dd(I, 1516.5, 288.0, 1.0e-3, 375.0)
+        @test (sampletime(ts), starttime(ts), dm(ts), source(ts)) ==
+            (1.0e-3, 52133.0, 375.0, "FRB 010724")
         @test reffreq(ts) == 1516.5
         @test argmax(ts) == 690
 
@@ -174,30 +202,34 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test dms(dmt) == dms(p) == collect(0.0:5.0:750.0)
         @test ndms(dmt) == ndms(p) == 151
         @test nsamples(dmt) == nsamples(p, ds) == nsamples(p, 2000)
-        @test (sampletime(dmt), starttime(dmt), source(dmt)) == (1e-3, 52133.0, "FRB 010724")
+        @test (sampletime(dmt), starttime(dmt), source(dmt)) ==
+            (1.0e-3, 52133.0, "FRB 010724")
         @test reffreq(dmt) == 1516.5
         @test parent(dd(ds, 0.0, 750.0, 151)) == parent(dmt)
         @test parent(dd(ds, 0.0:5.0:750.0)) == parent(dmt)
         @test DDPlan(ds, 0.0, 750.0, 151).delays == p.delays
-        @test parent(dd!(zeros(Int32, size(dmt)), ds, 0.0, 750.0, 151)) == parent(dmt)
+        @test parent(dd!(zeros(Int32, size(dmt)), ds, 0.0, 750.0, 151)) ==
+            parent(dmt)
 
         out = zeros(Int32, size(dmt))
         r = dd!(out, ds, p)
         @test r isa DMTransform && parent(r) === out && r == dmt
 
         # The same band stored lowest frequency first gives the same result.
-        up = DynamicSpectrum(reverse(I; dims=1); fch1=1231.5, foff=3.0, tsamp=1e-3)
+        up = DynamicSpectrum(
+            reverse(I; dims = 1); fch1 = 1231.5, foff = 3.0, tsamp = 1.0e-3
+        )
         @test parent(dd(up, 375.0)) == parent(ts)
         @test parent(dd(up, p)) == parent(dmt)
 
         # Data stored time-first, behind a lazy transpose.
-        tf = DynamicSpectrum(transpose(permutedims(I)); fch1=1516.5, foff=-3.0, tsamp=1e-3)
+        tf = DynamicSpectrum(
+            transpose(permutedims(I)); fch1 = 1516.5, foff = -3.0, tsamp = 1.0e-3
+        )
         @test parent(dd(tf, p)) == parent(dmt)
     end
-end
 
-using Aqua
-
-@testset "Aqua" begin
-    Aqua.test_all(DirectDedispersion)
+    @testset "Aqua" begin
+        Aqua.test_all(DirectDedispersion)
+    end
 end

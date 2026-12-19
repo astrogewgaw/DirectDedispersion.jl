@@ -10,15 +10,39 @@ latter returns a `DMTransform` or `TimeSeries`.
 """
 module DirectDedispersion
 
-using DedispersionBase: @dedispersion_api, @planforms, AbstractDedispersionPlan, Dedisperser, KDM as 𝓓,
-    chanfreq, checkband, checkdms, dedisperse, dedisperse!, delay, process!, reset!, tforeach,
-    timefirst, transpose_blocked
-import DedispersionBase: dedisperse_kernel!, outeltype
-using TimeDomainRadioData: DynamicSpectrum, TimeSeries, bandwidth, descending, fhigh, info, sampletime,
+using DedispersionBase:
+    KDM as 𝓓,
+    AbstractDedispersionPlan,
+    Dedisperser,
+    @dedispersion_api,
+    @planforms,
+    chanfreq,
+    checkband,
+    checkdms,
+    dedisperse,
+    dedisperse!,
+    delay,
+    process!,
+    reset!,
+    tforeach,
+    timefirst,
+    transpose_blocked
+using TimeDomainRadioData:
+    DynamicSpectrum,
+    TimeSeries,
+    bandwidth,
+    descending,
+    fhigh,
+    info,
+    sampletime,
     starttime
+
+import DedispersionBase: dedisperse_kernel!, outeltype
 import TimeDomainRadioData: dms, nchans, ndms, nsamples
 
-export DDPlan, Dedisperser, dd, dd!, dedisperse, dedisperse!, dms, ndms, nsamples, process!, reset!
+export DDPlan,
+    Dedisperser, dd, dd!, dedisperse, dedisperse!, dms, ndms, nsamples, process!
+export reset!
 
 include("plan.jl")
 include("kernels.jl")
@@ -35,8 +59,9 @@ include("timedomain.jl")
 Dedisperses the `nf × nt` dynamic spectrum `I` at the single DM `dm` into a
 time series of `nt - maxdelay` fully dedispersed samples.
 """
-dd(I::AbstractMatrix, fₕ::Real, Δf::Real, δt::Real, dm::Real) =
-    vec(dd(I, DDPlan(fₕ, Δf, size(I, 1), δt, [dm])))
+function dd(I::AbstractMatrix, fₕ::Real, Δf::Real, δt::Real, dm::Real)
+    return vec(dd(I, DDPlan(fₕ, Δf, size(I, 1), δt, [dm])))
+end
 
 """
     dd!(X::AbstractVector, I, fₕ, Δf, δt, dm::Real)
@@ -44,16 +69,28 @@ dd(I::AbstractMatrix, fₕ::Real, Δf::Real, δt::Real, dm::Real) =
 In-place version of the single-DM [`dd`](@ref): `X` must have length
 `nt - maxdelay`.
 """
-function dd!(X::AbstractVector, I::AbstractMatrix, fₕ::Real, Δf::Real, δt::Real, dm::Real)
+function dd!(
+        X::AbstractVector, I::AbstractMatrix, fₕ::Real, Δf::Real, δt::Real, dm::Real
+    )
     dd!(reshape(X, :, 1), I, DDPlan(fₕ, Δf, size(I, 1), δt, [dm]))
-    X
+    return X
 end
 
 # The single-DM forms above also match a `DynamicSpectrum` with four numbers,
 # as do the forms of `@dedispersion_api`: these settle which applies.
-dd(spec::DynamicSpectrum, a::Real, b::Real, c::Real, d::Real; kw...) =
-    dedisperse(spec, DDPlan(spec, a, b, c, d; kw...))
-dd!(out::AbstractVector, spec::DynamicSpectrum, a::Real, b::Real, c::Real, d::Real; kw...) =
-    dedisperse!(out, spec, DDPlan(spec, a, b, c, d; kw...))
+function dd(spec::DynamicSpectrum, a::Real, b::Real, c::Real, d::Real; kw...)
+    return dedisperse(spec, DDPlan(spec, a, b, c, d; kw...))
+end
+function dd!(
+        out::AbstractVector,
+        spec::DynamicSpectrum,
+        a::Real,
+        b::Real,
+        c::Real,
+        d::Real;
+        kw...,
+    )
+    return dedisperse!(out, spec, DDPlan(spec, a, b, c, d; kw...))
+end
 
 end
